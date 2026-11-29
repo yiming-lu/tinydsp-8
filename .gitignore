@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+runs/
+test/sim_build/
+test/results.xml
+test/tb.fst
+test/gate_level_netlist.v
