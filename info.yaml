@@ -2,7 +2,7 @@ project:
   title: "TinyDSP-8"
   author: "Yiming Lu"
   discord: ""
-  description: "Signed iterative MAC with configurable fixed-point output"
+  description: "Dual-lane signed MAC and programmable 4-tap FIR"
   language: "Verilog"
   clock_hz: 10000000
   tiles: "1x2"
