@@ -23,11 +23,10 @@ module tt_um_yiminglu_tinydsp8 (
     wire start = command && (ui_in == 8'd1 || ui_in == 8'd2);
     wire last;
     wire [15:0] product;
-    wire _unused_mul_busy;
     mul8_iter mul (
         .clk(clk), .rst_n(rst_n), .ena(ena), .start(start),
         .a(operand_a), .b(operand_b),
-        .busy(_unused_mul_busy), .last(last), .product(product)
+        .last(last), .product(product)
     );
 
     wire [23:0] product_ext = {{8{saved_product[15]}}, saved_product};
