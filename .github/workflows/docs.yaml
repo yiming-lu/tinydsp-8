@@ -15,3 +15,5 @@ jobs:
 
       - name: Build docs
         uses: TinyTapeout/tt-gds-action/docs@ttsky26d
+        with:
+          tools-ref: 41dbb5143407738cf8d22445581dec659c030bdd

@@ -24,6 +24,8 @@ jobs:
         run: pip install -r test/requirements.txt
 
       - name: Run tests
+        env:
+          EXHAUSTIVE: "1"
         run: |
           cd test
           make clean

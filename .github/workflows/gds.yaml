@@ -17,6 +17,7 @@ jobs:
         uses: TinyTapeout/tt-gds-action@ttsky26d
         with:
           pdk: sky130A
+          tools-ref: 41dbb5143407738cf8d22445581dec659c030bdd
 
   precheck:
     needs: gds
@@ -24,6 +25,8 @@ jobs:
     steps:
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttsky26d
+        with:
+          tools-ref: 41dbb5143407738cf8d22445581dec659c030bdd
 
   gl_test:
     needs: gds
