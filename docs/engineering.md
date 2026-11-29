@@ -82,3 +82,63 @@ Run `./tt/tt_tool.py --create-user-config --pdk sky130A` and
 `./tt/tt_tool.py --harden --no-docker --pdk sky130A` from this repository.
 The official GDS workflow creates the same merged input and uses its
 container-based toolchain.
+
+## Physical implementation at 10 MHz
+
+| Routing iteration | Worst-corner slew violations | Worst-corner fanout violations | Typical estimated power |
+| --- | ---: | ---: | ---: |
+| Workshop defaults at 100 ns | 219 | 1 | 82.72 µW |
+| Post-global-route repair, 40% slew margin | 76 | 1 | 82.82 µW |
+| Post-global-route repair, 65% slew margin | 0 | 1 | 82.79 µW |
+| 65% slew margin plus 22 µm CTS buffer spacing | 0 | 0 | 89.87 µW |
+
+In the first layout, the clock tree root drove 16 direct loads against a
+fanout limit of 10. The 22 µm spacing changes the topology to two direct
+loads at the root and closes max fanout without relaxing the limit. The
+final configuration increases the typical power estimate by 8.6% versus the
+first layout. The nominal clock network accounts for 44.42 µW of that final
+89.87 µW total. Power comes from post-route parasitics and the timing
+tool's default switching activity at 25 °C and 1.8 V. Workload-specific
+and silicon power measurements remain open.
+
+| Final result | Value |
+| --- | ---: |
+| Die boundary | 161.00 × 225.76 µm |
+| Standard-cell area as reported by LibreLane | 10,682.70 µm² |
+| Standard-cell utilization of core | 31.19% |
+| Worst setup slack across analyzed corners | +53.079 ns |
+| Worst hold slack across analyzed corners | +0.112 ns |
+| Setup, hold, max transition, max fanout and max capacitance violations | 0 |
+| Detailed routing DRC, Magic DRC, LVS errors and routing antenna violations | 0 |
+
+Worst slack is the smallest slack across the reported corners. The timing
+run used the macro's local constraints, including the flow's 20 ns input
+and output delays. Full-chip mux timing, board behavior, and supply analysis
+with actual top-level voltage source locations remain integration checks.
+The macro has four unused input bits and 14 constant output bits across
+the I/O data and output-enable buses. The flow warns about missing antenna
+properties on ports with those counts. The router reports zero antenna
+violations.
+
+The final local GDS build reused the detailed-placement state of the second
+iteration and reran from clock tree synthesis through layout, extraction,
+static timing, and LVS. The committed flow configuration applies those same
+clock tree and post-global-route repair parameters.
+
+The final powered netlist passed all three functional gate-level suites with
+the SKY130 simulation models and the workshop's functional delay settings.
+Local Tiny Tapeout Precheck passed all 17 checks, including the tile boundary,
+pin geometry, power ports, Magic DRC, and KLayout rule decks. Precheck used
+the workflow's SKY130 PDK revision
+`0536d02d875c8f67dd7cca3902ac457e62f20005`, with local Magic 8.3.623 and
+KLayout 0.30.7. Actionlint and Tiny Tapeout's documentation check passed
+locally. Remote GitHub Actions and formal submission are pending approval.
+
+## Résumé
+
+- Designed TinyDSP-8, a SKY130 Tiny Tapeout 1×2-tile fixed-point accelerator
+  with a signed 8-bit iterative multiplier, 24-bit MAC, and programmable
+  output scaling, ReLU, and saturation.
+- Reduced mapped cell area by 11.6% using a reused 9-bit add/subtract
+  datapath, verified all 65,536 signed input pairs in Cocotb, and closed
+  routed timing at 10 MHz with clean DRC and LVS.
