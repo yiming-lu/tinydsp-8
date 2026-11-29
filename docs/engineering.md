@@ -1,4 +1,5 @@
 # TinyDSP-8 engineering report
+This report documents the single-lane baseline. See [dual-lane evaluation](dual-mac-fir.md) for this branch.
 
 ## Architecture
 
