@@ -1,8 +1,8 @@
 ## How it works
 
-TinyDSP-8 performs signed 8-bit multiplication and multiply-accumulate. An
-iterative shift-and-add datapath reuses a 9-bit adder/subtractor across eight
-cycles. The negative weight of the final multiplier bit is handled by
+TinyDSP-8 performs signed 8-bit multiplication, multiply-accumulate, and
+4-tap finite impulse response filtering. Each of two iterative shift-and-add
+lanes reuses a 9-bit adder/subtractor across eight cycles. The negative weight of the final multiplier bit is handled by
 subtraction. The full 16-bit product is sign-extended and written to or added
 into a signed 24-bit accumulator on a separate commit cycle.
 
@@ -36,10 +36,10 @@ and rounds negative values toward minus infinity. It leaves the accumulator inta
 | 1 | Operand B | Formatted result bits 15:8 |
 | 2 | Configuration | Formatted result bits 23:16 |
 | 3 | Command | Status bits 2:0 = overflow, done, busy |
-| 4 | Reserved | Raw accumulator bits 7:0 |
-| 5 | Reserved | Raw accumulator bits 15:8 |
-| 6 | Reserved | Raw accumulator bits 23:16 |
-| 7 | Reserved | Configuration |
+| 4 | Operand C | Raw accumulator bits 7:0 |
+| 5 | Operand D | Raw accumulator bits 15:8 |
+| 6 | Coefficient index (bits 1:0) | Raw accumulator bits 23:16 |
+| 7 | Signed coefficient at selected index | Configuration |
 
 | Configuration bits | Meaning |
 | --- | --- |
@@ -50,16 +50,23 @@ and rounds negative values toward minus infinity. It leaves the accumulator inta
 
 ### Commands and timing
 
-| Code | Operation |
-| --- | --- |
-| 1 | Multiply and replace the accumulator |
-| 2 | Multiply and add to the accumulator |
-| 3 | Clear accumulator, DONE, and overflow |
-| Other | Leave state unchanged |
+| Code | Operation | Enabled edges until DONE after acceptance |
+| --- | --- | ---: |
+| 1 | Multiply A × B and replace the accumulator | 9 |
+| 2 | Add A × B to the accumulator | 9 |
+| 3 | Clear accumulator, DONE, and overflow | 0 |
+| 4 | Replace accumulator with A × B + C × D | 10 |
+| 5 | Add A × B + C × D to the accumulator | 10 |
+| 6 | Accept A as the next FIR sample and replace the accumulator with the 4-tap output | 19 |
+| 7 | Clear the three previous FIR samples | 0 |
+| Other | Leave state unchanged | 0 |
 
 With the project selected, hold address and data stable around a rising clock
-edge and assert WRITE for one edge per write. A valid multiply/MAC command
-asserts BUSY and clears DONE and overflow on its acceptance edge. Eight enabled
+edge and assert WRITE for one edge per write. A valid compute command asserts
+BUSY and clears DONE and overflow on its acceptance edge. The commit edge
+updates the accumulator and flags. Writes are ignored while BUSY, including
+on the commit edge. The next command can be accepted one edge after commit.
+DONE and overflow on its acceptance edge. Eight enabled
 multiply edges follow, then one commit edge updates the accumulator and flags.
 The earliest next command can be accepted is ten cycles after the previous
 acceptance. Writes are ignored while BUSY, including on the commit edge.
@@ -75,3 +82,21 @@ is `0x02` and the raw and formatted bytes are `eb ff ff` in low-to-high
 order (-21). Write configuration `0x20` to enable ReLU. The formatted
 bytes become `00 00 00` and the raw accumulator still reads -21. Write
 command `0x02` to add another -21. The raw accumulator reads -42.
+
+
+### FIR usage
+
+Write index 0–3 to address 6 and its signed coefficient to address 7.
+For each sample, write A at address 0, issue command 6, and wait for
+DONE before reading the result. Coefficient 0 multiplies the newest sample.
+The filter retains the three previous samples. Reset clears the history and
+coefficients. Command 7 clears history while retaining coefficients.
+
+Both FIR passes share the multiplication lanes. The first pass computes taps
+0 and 1, and the second computes taps 2 and 3. The datapath uses a 17-bit signed
+pair sum and an 18-bit signed four-tap sum before sign-extension to 24 bits.
+The accumulator output stays stable until commit.
+
+For a signed impulse test, program coefficients (4, −3, 2, −1), clear the
+history with command 7, turn off output formatting, then send samples
+(1, 0, 0, 0, 0). The five results should be (4, −3, 2, −1, 0).
