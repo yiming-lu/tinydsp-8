@@ -40,10 +40,10 @@ class Bus:
             value |= (await self.cycle(addr + index)) << (index * 8)
         return signed(value, 24)
 
-    async def execute(self, command, perturb=False):
+    async def execute(self, command, perturb=False, latency=9):
         assert await self.cycle(3, command, write=True) == 1
         assert int(self.dut.uio_out.value) == 0x10
-        for index in range(8):
+        for index in range(latency - 1):
             if perturb and index == 2:
                 self.dut.ena.value = 0
                 assert await self.cycle() == 1
@@ -144,3 +144,81 @@ async def mac_wrap_and_saturation(dut):
         assert await bus.execute(2 if use_mac else 1) == overflow
         assert await bus.read_word(4) == accumulator
         assert await bus.read_word(0) == format_result(accumulator, config)
+
+
+@cocotb.test()
+async def dual_dot_product(dut):
+    bus = Bus(dut)
+    await bus.reset()
+
+    async def operands(values):
+        for addr, value in zip((0, 1, 4, 5), values):
+            await bus.write(addr, value)
+
+    rng = random.Random(497)
+    vectors = [(-128, -128, -128, -128), (-128, 127, 127, -128),
+               (127, 127, -128, 127), (0, 0, -128, -128)]
+    vectors += [tuple(rng.randrange(-128, 128) for _ in range(4)) for _ in range(128)]
+    for a, b, c, d in vectors:
+        await operands((a, b, c, d))
+        assert not await bus.execute(4, perturb=True, latency=10)
+        assert await bus.read_word(4) == a * b + c * d
+
+    for a, b in ((-128, -128), (-128, 127)):
+        for saturate in (False, True):
+            await bus.write(3, 3)
+            await bus.write(2, 64 if saturate else 0)
+            await operands((a, b, a, b))
+            accumulator = 0
+            overflows = 0
+            for _ in range(262):
+                exact = accumulator + 2 * a * b
+                overflow = not -(1 << 23) <= exact < (1 << 23)
+                if saturate:
+                    accumulator = min((1 << 23) - 1, max(-(1 << 23), exact))
+                else:
+                    accumulator = signed(exact, 24)
+                assert await bus.execute(5, latency=10) == overflow
+                assert await bus.read_word(4) == accumulator
+                overflows += overflow
+            assert overflows
+
+
+@cocotb.test()
+async def programmable_fir(dut):
+    bus = Bus(dut)
+    await bus.reset()
+
+    async def program_coefficients(coefficients):
+        for index, coefficient in enumerate(coefficients):
+            await bus.write(6, index)
+            await bus.write(7, coefficient)
+
+    rng = random.Random(164)
+    for coefficients, samples in (
+        ((4, -3, 2, -1), [1, 0, 0, 0, 0]),
+        ((-128, -128, -128, -128), [-128] * 5),
+        ((127, -1, 53, -128), [rng.randrange(-128, 128) for _ in range(96)]),
+    ):
+        await bus.write(3, 7)
+        await program_coefficients(coefficients)
+        history = [0] * 4
+        for sample in samples:
+            config = rng.randrange(256)
+            await bus.write(2, config)
+            await bus.write(0, sample)
+            assert not await bus.execute(6, perturb=True, latency=19)
+            history = [sample] + history[:3]
+            raw = sum(x * h for x, h in zip(history, coefficients))
+            assert await bus.read_word(4) == raw
+            assert await bus.read_word(0) == format_result(raw, config)
+
+    # Reset during a filter operation clears history and cancels both lanes.
+    await bus.write(3, 6)
+    await bus.cycle()
+    await bus.reset(enabled=False)
+    dut.ena.value = 1
+    await program_coefficients((1, 2, 3, 4))
+    await bus.write(0, -37)
+    assert not await bus.execute(6, latency=19)
+    assert await bus.read_word(4) == -37
