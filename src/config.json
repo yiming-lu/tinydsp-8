@@ -16,9 +16,10 @@
   "PL_TARGET_DENSITY_PCT": 60,
 
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
-  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 40,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 65,
   "DESIGN_REPAIR_MAX_SLEW_PCT": 40,
   "CTS_SINK_CLUSTERING_SIZE": 8,
+  "CTS_DISTANCE_BETWEEN_BUFFERS": 22,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 100ns == 10MHz.",
