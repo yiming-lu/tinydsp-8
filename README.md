@@ -4,7 +4,8 @@ Configurable fixed-point DSP accelerator for Tiny Tapeout. This independent
 repository reuses the supplied Workshop build and test conventions.
 
 - [Interface, command timing and board test](docs/info.md)
-- [Implementation and measured results](docs/engineering.md)
+- [Dual MAC and FIR evaluation](docs/dual-mac-fir.md)
+- [Single-lane implementation and measured results](docs/engineering.md)
 
 ## RTL simulation on macOS
 
