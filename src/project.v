@@ -11,13 +11,14 @@ module tt_um_yiminglu_tinydsp8 (
     localparam IDLE = 2'd0, MULTIPLY = 2'd1, COMMIT = 2'd2, REDUCE = 2'd3;
     localparam CMD_MUL = 8'd1, CMD_MAC = 8'd2, CMD_CLEAR = 8'd3,
                CMD_PAIR_MUL = 8'd4, CMD_PAIR_MAC = 8'd5, CMD_FIR = 8'd6,
-               CMD_CLEAR_HISTORY = 8'd7;
+               CMD_CLEAR_HISTORY = 8'd7, CMD_ROUND_ON = 8'd8, CMD_ROUND_OFF = 8'd9;
 
     wire [2:0] addr = uio_in[2:0];
     wire write_cycle = ena && uio_in[3];
     reg [1:0] state;
     reg [7:0] operand_a, operand_b;
     reg [7:0] config_reg;
+    reg round_enable;
     reg [7:0] operand_c, operand_d;
     reg [1:0] coefficient_index;
     reg [7:0] coefficient_0, coefficient_1, coefficient_2, coefficient_3;
@@ -61,7 +62,12 @@ module tt_um_yiminglu_tinydsp8 (
     wire sum_overflow = mac && accumulator[23] == product_ext[23]
                              && sum[23] != accumulator[23];
     wire [23:0] limit = accumulator[23] ? 24'h800000 : 24'h7fffff;
-    wire signed [23:0] shifted = accumulator >>> config_reg[4:0];
+    // The extra low bit lets the same shifter produce the integer and guard bit.
+    // A guard of one rounds upward, including an exact half-LSB tie.
+    wire signed [24:0] shift_with_guard = $signed({accumulator, 1'b0})
+                                          >>> config_reg[4:0];
+    wire signed [23:0] shifted = $signed(shift_with_guard[24:1])
+                                 + $signed({23'b0, round_enable && shift_with_guard[0]});
     wire signed [23:0] activated = config_reg[5] && shifted[23] ? 24'sd0 : shifted;
     wire [23:0] result = !config_reg[7] ? activated :
                          activated > 24'sd127 ? 24'h00007f :
@@ -73,6 +79,7 @@ module tt_um_yiminglu_tinydsp8 (
             operand_a <= 0;
             operand_b <= 0;
             config_reg <= 0;
+            round_enable <= 0;
             operand_c <= 0;
             operand_d <= 0;
             coefficient_index <= 0;
@@ -116,6 +123,8 @@ module tt_um_yiminglu_tinydsp8 (
                                 done <= 0;
                                 overflow <= 0;
                             end
+                            CMD_ROUND_ON: round_enable <= 1;
+                            CMD_ROUND_OFF: round_enable <= 0;
                             CMD_CLEAR_HISTORY: begin
                                 history_1 <= 0;
                                 history_2 <= 0;
