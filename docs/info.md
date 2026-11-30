@@ -48,6 +48,11 @@ and rounds negative values toward minus infinity. It leaves the accumulator inta
 | 6 | Saturate accumulator to signed 24-bit range on MAC overflow. Clear for wraparound. |
 | 7 | Clip formatted output to signed 8-bit range and sign-extend to 24 bits |
 
+When rounding is enabled, the formatted read applies
+`floor(raw / 2^shift + 0.5)` before ReLU and 8-bit clipping. With shift 1,
+3 becomes 2 and −3 becomes −1. Shift 0 leaves the raw value intact. Reset
+disables rounding. The 24-bit accumulator is independent of output formatting.
+
 ### Commands and timing
 
 | Code | Operation | Enabled edges until DONE after acceptance |
@@ -59,6 +64,8 @@ and rounds negative values toward minus infinity. It leaves the accumulator inta
 | 5 | Add A × B + C × D to the accumulator | 10 |
 | 6 | Accept A as the next FIR sample and replace the accumulator with the 4-tap output | 19 |
 | 7 | Clear the three previous FIR samples | 0 |
+| 8 | Enable rounding to nearest, with half-LSB ties toward positive infinity | 0 |
+| 9 | Disable rounding and restore arithmetic right shift | 0 |
 | Other | Leave state unchanged | 0 |
 
 With the project selected, hold address and data stable around a rising clock
