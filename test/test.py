@@ -222,3 +222,45 @@ async def programmable_fir(dut):
     await bus.write(0, -37)
     assert not await bus.execute(6, latency=19)
     assert await bus.read_word(4) == -37
+
+
+@cocotb.test()
+async def configurable_rounding(dut):
+    bus = Bus(dut)
+    await bus.reset()
+    vectors = [(1, 1), (-1, 1), (3, 1), (-3, 1), (5, 1), (-5, 1),
+               (15, 17), (-17, 15), (-1, -128), (-17, 17), (127, 127),
+               (-128, -128), (-128, 127)]
+    for a, b in vectors:
+        await bus.write(0, a)
+        await bus.write(1, b)
+        assert not await bus.execute(1)
+        raw = a * b
+        for shift in (0, 1, 2, 3, 8, 15, 16, 23, 24, 25, 31):
+            for flags in (0, 32, 128, 160):
+                config = shift | flags
+                await bus.write(2, config)
+                await bus.write(3, 8)
+                scale = 1 << shift
+                rounded = (2 * raw + scale) // (2 * scale)
+                assert await bus.read_word(0) == format_result(rounded, flags), (raw, config)
+                assert await bus.read_word(4) == raw
+                await bus.write(3, 9)
+                assert await bus.read_word(0) == format_result(raw, config)
+
+    # A busy command must not disable rounding. Reset must restore truncation.
+    await bus.write(0, -3)
+    await bus.write(1, 1)
+    await bus.write(2, 1)
+    await bus.write(3, 8)
+    assert await bus.cycle(3, 1, write=True) == 1
+    for _ in range(8):
+        assert await bus.cycle(3, 9, write=True) == 1
+    assert await bus.cycle() == 2
+    assert await bus.read_word(0) == -1
+    await bus.reset()
+    await bus.write(0, -3)
+    await bus.write(1, 1)
+    await bus.write(2, 1)
+    assert not await bus.execute(1)
+    assert await bus.read_word(0) == -2
